@@ -1,11 +1,8 @@
-name: Build installers
+name: Build Apple Silicon installer
 
-# - pull_request:                 run the test suite
-# - push to main / packaging/**,
-#   or workflow_dispatch:         tests + build the Windows installer, both macOS disk images
-#                                 and the Linux .deb (downloadable from the run's "Artifacts")
-# - push of a tag v*:             all of the above, then publish a GitHub Release with the
-#                                 four installers attached (README links point at releases/latest)
+# Pull requests run the test suite.
+# Manual runs and pushes to main or packaging/** build the Apple Silicon DMG.
+# Pushing a v* tag also publishes the DMG as a GitHub Release asset.
 on:
   pull_request:
   workflow_dispatch:
@@ -15,12 +12,11 @@ on:
 
 env:
   PYTHON_VERSION: "3.12"
-  MAFFT_WIN_URL: https://mafft.cbrc.jp/alignment/software/mafft-7.526-win64-signed.zip
-  # IQ-TREE 3 release bundled into every installer (https://github.com/iqtree/iqtree3/releases)
+  # IQ-TREE 3 release bundled into the installer (https://github.com/iqtree/iqtree3/releases)
   IQTREE_VERSION: "3.1.4"
   IQTREE_URL: https://github.com/iqtree/iqtree3/releases/download
   IQTREE_LICENSE_URL: https://raw.githubusercontent.com/iqtree/iqtree3
-  # What Qt's xcb/offscreen platform plugins load from the system (also the .deb's Depends:)
+  # Qt runtime libraries for the headless test job.
   QT_APT_LIBS: >-
     libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1 libglib2.0-0
     libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxcb-image0
@@ -63,82 +59,19 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "NeoEdit $VERSION"
 
-  windows:
-    if: github.event_name != 'pull_request'
-    needs: [version]
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install . pyinstaller
-      - name: Bundle MAFFT (Windows package)
-        shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri $env:MAFFT_WIN_URL -OutFile mafft-win.zip
-          Expand-Archive -Path mafft-win.zip -DestinationPath mafft-tmp
-          $src = Get-ChildItem mafft-tmp -Directory | Select-Object -First 1
-          Move-Item $src.FullName packaging\mafft
-          Copy-Item packaging\MAFFT-NOTICE.txt packaging\mafft\
-          if (-not (Test-Path packaging\mafft\mafft.bat)) { throw "mafft.bat not found in the MAFFT package" }
-          Get-ChildItem packaging\mafft | Select-Object Name
-      - name: Bundle IQ-TREE (Windows release)
-        shell: pwsh
-        run: |
-          $v = $env:IQTREE_VERSION
-          Invoke-WebRequest -Uri "$env:IQTREE_URL/v$v/iqtree-$v-Windows.zip" -OutFile iqtree-win.zip
-          Expand-Archive -Path iqtree-win.zip -DestinationPath iqtree-tmp
-          New-Item -ItemType Directory -Force packaging\iqtree | Out-Null
-          Copy-Item "iqtree-tmp\iqtree-$v-Windows\bin\iqtree3.exe" packaging\iqtree\
-          Copy-Item "iqtree-tmp\iqtree-$v-Windows\bin\*.dll" packaging\iqtree\
-          Invoke-WebRequest -Uri "$env:IQTREE_LICENSE_URL/v$v/LICENSE" -OutFile packaging\iqtree\LICENSE
-          Copy-Item packaging\IQTREE-NOTICE.txt packaging\iqtree\
-          "IQ-TREE $v (https://github.com/iqtree/iqtree3/releases/tag/v$v)" | Set-Content packaging\iqtree\VERSION.txt
-          & packaging\iqtree\iqtree3.exe --version
-          if ($LASTEXITCODE -ne 0) { throw "bundled iqtree3.exe does not run" }
-      - name: PyInstaller
-        run: pyinstaller --noconfirm --clean packaging/neoedit.spec
-      - name: Self-test the frozen app
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath dist\NeoEdit\NeoEdit.exe -ArgumentList '--self-test','selftest.json' -Wait -PassThru
-          if (Test-Path selftest.json) { Get-Content selftest.json } else { Write-Host "no report written" }
-          if ($p.ExitCode -ne 0) { throw "self-test failed (exit $($p.ExitCode))" }
-      - name: Inno Setup installer
-        shell: pwsh
-        run: |
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { $iscc = (Get-Command ISCC.exe).Source }
-          & $iscc "/DVersion=${{ needs.version.outputs.version }}" packaging\neoedit.iss
-          Get-ChildItem dist\*.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NeoEdit-Windows-Setup
-          path: dist/NeoEdit-Windows-Setup.exe
-          if-no-files-found: error
-
   macos:
     if: github.event_name != 'pull_request'
     needs: [version]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            arch: AppleSilicon
-          - runner: macos-15-intel
-            arch: Intel
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          architecture: arm64
           cache: pip
       - run: pip install . pyinstaller
-      - name: Bundle MAFFT (Homebrew build for this architecture)
+      - name: Bundle MAFFT (Homebrew arm64 build)
         run: |
           brew install mafft
           P="$(brew --prefix mafft)"
@@ -150,14 +83,13 @@ jobs:
           chmod +x packaging/mafft/mafft packaging/mafft/libexec/*
           echo "arch: $(uname -m); binaries: $(file packaging/mafft/libexec/disttbfast | cut -d: -f2)"
           MAFFT_BINARIES="$PWD/packaging/mafft/libexec" packaging/mafft/mafft --version
-      - name: Bundle IQ-TREE (macOS release for this architecture)
+      - name: Bundle IQ-TREE (macOS arm64 release)
         run: |
           v="$IQTREE_VERSION"
-          a=$([ "$(uname -m)" = arm64 ] && echo arm || echo intel)
-          curl -fsSL -o iqtree-mac.zip "$IQTREE_URL/v$v/iqtree-$v-macOS-$a.zip"
+          curl -fsSL -o iqtree-mac.zip "$IQTREE_URL/v$v/iqtree-$v-macOS-arm.zip"
           ditto -x -k iqtree-mac.zip iqtree-tmp
           mkdir -p packaging/iqtree
-          cp "iqtree-tmp/iqtree-$v-macOS-$a/bin/iqtree3" packaging/iqtree/
+          cp "iqtree-tmp/iqtree-$v-macOS-arm/bin/iqtree3" packaging/iqtree/
           chmod +x packaging/iqtree/iqtree3
           curl -fsSL -o packaging/iqtree/LICENSE "$IQTREE_LICENSE_URL/v$v/LICENSE"
           cp packaging/IQTREE-NOTICE.txt packaging/iqtree/
@@ -166,6 +98,13 @@ jobs:
           packaging/iqtree/iqtree3 --version | head -1
       - name: PyInstaller
         run: pyinstaller --noconfirm --clean packaging/neoedit.spec
+      - name: Verify arm64 executable
+        run: |
+          arch="$(lipo -archs dist/NeoEdit.app/Contents/MacOS/NeoEdit)"
+          if [[ "$arch" != "arm64" ]]; then
+            echo "::error::Expected an arm64 executable, found $arch"
+            exit 1
+          fi
       - name: Ad-hoc sign
         # Unsigned arm64 binaries are refused outright; an ad-hoc signature lets Gatekeeper
         # offer "Open Anyway" instead. Sign the bundled MAFFT and IQ-TREE executables, then the app.
@@ -179,96 +118,28 @@ jobs:
           cat selftest.json || true
           exit ${status:-0}
       - name: Disk image
-        run: packaging/make_dmg.sh dist/NeoEdit.app "dist/NeoEdit-macOS-${{ matrix.arch }}.dmg"
+        run: packaging/make_dmg.sh dist/NeoEdit.app "dist/NeoEdit-macOS-AppleSilicon.dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: NeoEdit-macOS-${{ matrix.arch }}
-          path: dist/NeoEdit-macOS-${{ matrix.arch }}.dmg
-          if-no-files-found: error
-
-  linux:
-    if: github.event_name != 'pull_request'
-    needs: [version]
-    # ubuntu-22.04 on purpose: a PyInstaller build needs glibc >= the build host's, so building
-    # on 22.04 (glibc 2.35) gives a .deb that runs on Ubuntu 22.04, 24.04 and later. If this
-    # runner image is ever retired, use `runs-on: ubuntu-latest` + `container: ubuntu:22.04`.
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install . pyinstaller
-      - name: Qt runtime libraries, MAFFT, desktop-file-utils
-        # The Qt libs must be present at build time so PyInstaller bundles the ones it can
-        # (the .deb also declares them as Depends for whatever it does not).
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends $QT_APT_LIBS mafft desktop-file-utils
-      - name: Bundle MAFFT (Ubuntu package, same layout as the macOS build)
-        run: |
-          mkdir -p packaging/mafft
-          cp /usr/bin/mafft packaging/mafft/mafft
-          cp -R /usr/lib/mafft/lib/mafft packaging/mafft/libexec
-          cp /usr/share/doc/mafft/copyright packaging/mafft/
-          cp packaging/MAFFT-NOTICE.txt packaging/mafft/
-          chmod +x packaging/mafft/mafft packaging/mafft/libexec/*
-          MAFFT_BINARIES="$PWD/packaging/mafft/libexec" packaging/mafft/mafft --version
-      - name: Bundle IQ-TREE (static Linux x86-64 release)
-        run: |
-          v="$IQTREE_VERSION"
-          curl -fsSL "$IQTREE_URL/v$v/iqtree-$v-Linux-intel.tar.gz" | tar xz
-          mkdir -p packaging/iqtree
-          cp "iqtree-$v-Linux-intel/bin/iqtree3" packaging/iqtree/
-          chmod +x packaging/iqtree/iqtree3
-          curl -fsSL -o packaging/iqtree/LICENSE "$IQTREE_LICENSE_URL/v$v/LICENSE"
-          cp packaging/IQTREE-NOTICE.txt packaging/iqtree/
-          echo "IQ-TREE $v (https://github.com/iqtree/iqtree3/releases/tag/v$v)" > packaging/iqtree/VERSION.txt
-          packaging/iqtree/iqtree3 --version | head -1
-      - name: PyInstaller
-        run: pyinstaller --noconfirm --clean packaging/neoedit.spec
-      - name: Self-test the frozen app
-        run: |
-          dist/NeoEdit/NeoEdit --self-test selftest.json || status=$?
-          cat selftest.json || true
-          exit ${status:-0}
-      - name: Debian package
-        run: packaging/make_deb.sh dist/NeoEdit dist/NeoEdit-Linux-x86_64.deb "${{ needs.version.outputs.version }}"
-      - name: Install the package and self-test the installed copy
-        run: |
-          sudo apt-get install -y ./dist/NeoEdit-Linux-x86_64.deb
-          desktop-file-validate /usr/share/applications/neoedit.desktop
-          test -x /usr/bin/neoedit
-          /opt/neoedit/NeoEdit --self-test selftest-installed.json || status=$?
-          cat selftest-installed.json || true
-          exit ${status:-0}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NeoEdit-Linux-x86_64
-          path: dist/NeoEdit-Linux-x86_64.deb
+          name: NeoEdit-macOS-AppleSilicon
+          path: dist/NeoEdit-macOS-AppleSilicon.dmg
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, version, windows, macos, linux]
+    needs: [test, version, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          name: NeoEdit-macOS-AppleSilicon
           path: installers
-          merge-multiple: true
       - run: ls -lh installers
       - uses: softprops/action-gh-release@v2
         with:
           name: NeoEdit ${{ needs.version.outputs.version }}
-          body_path: packaging/release-notes.md
-          files: |
-            installers/NeoEdit-Windows-Setup.exe
-            installers/NeoEdit-macOS-AppleSilicon.dmg
-            installers/NeoEdit-macOS-Intel.dmg
-            installers/NeoEdit-Linux-x86_64.deb
+          body: Open the DMG on an Apple Silicon Mac and drag NeoEdit to Applications.
+          files: installers/NeoEdit-macOS-AppleSilicon.dmg
           fail_on_unmatched_files: true
