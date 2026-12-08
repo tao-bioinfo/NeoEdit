@@ -54,7 +54,9 @@ def _make_app(argv):
     app.setApplicationName("NeoEdit")
     app.setOrganizationName("neoedit")
     app.setDesktopFileName("neoedit")
+    from .ui.appearance import THEME_KEY, app_settings, apply_theme
     from .ui.icons import app_icon
+    apply_theme(app, app_settings().value(THEME_KEY, "system"))
     app.setWindowIcon(app_icon())
     return app
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QDialog, QFormLayout, QComboBox, QLineEdit, QChec
 from ...analysis import translate as T
 from ...analysis import external as EXT
 from ...analysis import phylo as PH
+from ..appearance import THEME_KEY
 from .common import make_table, NumItem, save_text
 
 
@@ -218,6 +219,14 @@ class PreferencesDialog(QDialog):
         self.setWindowTitle("Preferences")
         self.settings = settings
         lay = QVBoxLayout(self)
+        appearance = QGroupBox("Appearance")
+        appearance_form = QFormLayout(appearance)
+        self.theme = QComboBox()
+        self.theme.addItem("Follow System", "system")
+        self.theme.addItem("Light", "light")
+        self.theme.setCurrentIndex(max(0, self.theme.findData(settings.value(THEME_KEY, "system"))))
+        appearance_form.addRow("Theme", self.theme)
+        lay.addWidget(appearance)
         grp = QGroupBox("MAFFT")
         form = QFormLayout(grp)
         self.edits = {}
@@ -267,6 +276,7 @@ class PreferencesDialog(QDialog):
         for name, ed in self.edits.items():
             self.settings.setValue(f"exe/{name}", ed.text())
         self.settings.setValue("default_table", self.table.value())
+        self.settings.setValue(THEME_KEY, self.theme.currentData())
         super().accept()
 
 

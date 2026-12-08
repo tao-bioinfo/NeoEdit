@@ -5,7 +5,7 @@ import re
 import sys
 import traceback
 
-from PySide6.QtCore import Qt, QSettings, QSize
+from PySide6.QtCore import QEvent, Qt, QSize
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QIcon
 from PySide6.QtWidgets import (QMainWindow, QFileDialog, QMessageBox, QLabel, QToolBar, QDockWidget,
                                QApplication, QInputDialog, QMenu, QTabWidget, QWidget, QVBoxLayout, QHBoxLayout,
@@ -17,6 +17,7 @@ from ..model import colors as C
 from ..analysis import translate as T
 from ..analysis import external as EXT
 from .alignment_view import AlignmentView
+from .appearance import THEME_KEY, app_settings, apply_theme
 from .feature_track import FeaturePanel
 from .genome_panel import GenomePanel
 from .circular_view import CircularView
@@ -49,7 +50,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("NeoEdit")
         self.setWindowIcon(icon_app())
         self.resize(1200, 750)
-        self.settings = QSettings("neoedit", os.environ.get("NEOEDIT_SETTINGS", "neoedit"))
+        self.settings = app_settings()
         self.model = AlignmentModel()
         self.view = AlignmentView(self.model)
         # genome context panel (tiers 1-2) above the grid (tier 3); hidden until a genome is opened
@@ -212,7 +213,6 @@ class MainWindow(QMainWindow):
         self.view_group = QActionGroup(self)
         self.a_normal = A("&Normal view (colored letters)", lambda: self._set_inverse(False), None, True)
         self.a_inverse = A("In&verse view (colored backgrounds)", lambda: self._set_inverse(True), "Ctrl+I", True)
-        self.a_normal.setIcon(icon("normal_view")); self.a_inverse.setIcon(icon("inverse_view"))
         self.view_group.addAction(self.a_normal); self.view_group.addAction(self.a_inverse)
         self.a_normal.setChecked(True)
         self.a_toggle_inverse = A("Toggle inverse view", lambda: self._set_inverse(not self.a_inverse.isChecked()), "Ctrl+I")
@@ -313,16 +313,30 @@ class MainWindow(QMainWindow):
         self.a_g_circ = A("Circular &map (mitogenome / plasmid)…", self.circular_map, "Ctrl+Shift+M",
                           tip="Circular gene map with GC content and GC skew; export as SVG or PNG")
 
-        for name, act in (("open", self.a_open), ("save", self.a_save), ("undo", self.a_undo), ("redo", self.a_redo),
-                          ("mode_slide", self.a_mode_slide), ("mode_edit", self.a_mode_edit), ("mode_grab", self.a_mode_grab),
-                          ("mode_insert", self.a_mode_insert), ("mode_overwrite", self.a_mode_over), ("downstream", self.a_downstream), ("zoom_in", self.a_zoom_in), ("zoom_out", self.a_zoom_out),
-                          ("translation", self.a_translation), ("orf", self.a_orf), ("primer", self.a_primer),
-                          ("align", self.a_align), ("features", self.a_dock),
-                          ("row_more", self.a_row_more), ("row_less", self.a_row_less),
-                          ("col_more", self.a_col_more), ("col_less", self.a_col_less)):
-            act.setIcon(icon(name))
+        self._icon_actions = (
+            ("open", self.a_open), ("save", self.a_save), ("undo", self.a_undo), ("redo", self.a_redo),
+            ("mode_slide", self.a_mode_slide), ("mode_edit", self.a_mode_edit), ("mode_grab", self.a_mode_grab),
+            ("mode_insert", self.a_mode_insert), ("mode_overwrite", self.a_mode_over),
+            ("downstream", self.a_downstream),
+            ("normal_view", self.a_normal), ("inverse_view", self.a_inverse),
+            ("zoom_in", self.a_zoom_in), ("zoom_out", self.a_zoom_out),
+            ("translation", self.a_translation), ("orf", self.a_orf), ("primer", self.a_primer),
+            ("align", self.a_align), ("features", self.a_dock),
+            ("row_more", self.a_row_more), ("row_less", self.a_row_less),
+            ("col_more", self.a_col_more), ("col_less", self.a_col_less),
+        )
+        self._refresh_action_icons()
         self.a_toggle_inverse.setShortcutContext(Qt.WindowShortcut)
         self.addAction(self.a_toggle_inverse)
+
+    def _refresh_action_icons(self):
+        for name, action in self._icon_actions:
+            action.setIcon(icon(name))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "_icon_actions"):
+            self._refresh_action_icons()
 
     def model_call(self, name):
         return lambda: getattr(self.model, name)()
@@ -968,7 +982,8 @@ class MainWindow(QMainWindow):
             self.view.set_cursor(self.view.cur_row, n - 1)
 
     def preferences(self):
-        PreferencesDialog(self.settings, self).exec()
+        if PreferencesDialog(self.settings, self).exec():
+            apply_theme(QApplication.instance(), self.settings.value(THEME_KEY, "system"))
 
     # ------------------------------------------------------------ view ops
     def _toggle_pinned_ref(self, on):

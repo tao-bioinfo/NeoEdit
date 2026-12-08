@@ -2,11 +2,24 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QRect, QPointF, QRectF, QSize
-from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen, QFont, QBrush, QPolygonF, QPainterPath
+from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon, QPainter, QPainterPath,
+                           QPalette, QPen, QPixmap, QPolygonF)
 
 SZ = 22
 NT = {"A": "#008000", "C": "#0000ff", "G": "#000000", "T": "#ff0000"}
-_cache: dict[str, QIcon] = {}
+_cache: dict[tuple[str, int, bool], QIcon] = {}
+
+
+def _foreground() -> QColor:
+    return QGuiApplication.palette().color(QPalette.WindowText)
+
+
+def _dark_toolbar() -> bool:
+    return QGuiApplication.palette().color(QPalette.Window).lightness() < 128
+
+
+def _accent(light: str, dark: str) -> QColor:
+    return QColor(dark if _dark_toolbar() else light)
 
 
 def _pix():
@@ -55,9 +68,9 @@ def _pointer():
 
 def _ibeam_insert():
     pm, p = _pix()
-    p.setPen(QPen(QColor("#c02020"), 2))
+    p.setPen(QPen(_accent("#c02020", "#ff8585"), 2))
     p.drawLine(8, 4, 8, 18); p.drawLine(5, 4, 11, 4); p.drawLine(5, 18, 11, 18)
-    p.setPen(QColor("#222")); p.setFont(_font(9, family="DejaVu Sans")); p.drawText(QRect(10, 3, 12, 16), Qt.AlignCenter, "+")
+    p.setPen(_foreground()); p.setFont(_font(9, family="DejaVu Sans")); p.drawText(QRect(10, 3, 12, 16), Qt.AlignCenter, "+")
     p.end(); return pm
 
 
@@ -70,8 +83,9 @@ def _overwrite():
 
 def _zoom(plus: bool):
     pm, p = _pix()
-    p.setPen(QPen(QColor("#333"), 2)); p.setBrush(Qt.NoBrush); p.drawEllipse(3, 3, 11, 11); p.drawLine(13, 13, 19, 19)
-    p.setPen(QPen(QColor("#333"), 1.6)); p.drawLine(6, 8.5, 11, 8.5)
+    foreground = _foreground()
+    p.setPen(QPen(foreground, 2)); p.setBrush(Qt.NoBrush); p.drawEllipse(3, 3, 11, 11); p.drawLine(13, 13, 19, 19)
+    p.setPen(QPen(foreground, 1.6)); p.drawLine(6, 8.5, 11, 8.5)
     if plus:
         p.drawLine(8.5, 6, 8.5, 11)
     p.end(); return pm
@@ -95,10 +109,11 @@ def _save():
 
 def _arrow_curve(redo: bool):
     pm, p = _pix()
+    foreground = _foreground()
     path = QPainterPath(); path.moveTo(5, 14); path.cubicTo(5, 6, 16, 6, 16, 12)
-    p.setPen(QPen(QColor("#333"), 2)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+    p.setPen(QPen(foreground, 2)); p.setBrush(Qt.NoBrush); p.drawPath(path)
     head = QPolygonF([QPointF(16, 16), QPointF(12.5, 11), QPointF(19.5, 11)])
-    p.setPen(Qt.NoPen); p.setBrush(QColor("#333")); p.drawPolygon(head)
+    p.setPen(Qt.NoPen); p.setBrush(foreground); p.drawPolygon(head)
     p.end()
     if not redo:
         pm = pm.transformed(__import__("PySide6.QtGui", fromlist=["QTransform"]).QTransform().scale(-1, 1))
@@ -107,15 +122,15 @@ def _arrow_curve(redo: bool):
 
 def _translation():
     pm, p = _pix()
-    p.setFont(_font(6)); p.setPen(QColor("#008000")); p.drawText(QRect(1, 1, 20, 9), Qt.AlignCenter, "ATG")
-    p.setPen(QPen(QColor("#666"), 1)); p.drawLine(4, 11, 18, 11)
-    p.setPen(QColor("#222")); p.setFont(_font(8)); p.drawText(QRect(1, 11, 20, 10), Qt.AlignCenter, "M")
+    p.setFont(_font(6)); p.setPen(_accent("#008000", "#63e69c")); p.drawText(QRect(1, 1, 20, 9), Qt.AlignCenter, "ATG")
+    p.setPen(QPen(_foreground(), 1)); p.drawLine(4, 11, 18, 11)
+    p.setFont(_font(8)); p.drawText(QRect(1, 11, 20, 10), Qt.AlignCenter, "M")
     p.end(); return pm
 
 
 def _orf():
     pm, p = _pix()
-    p.setPen(QPen(QColor("#555"), 1.5)); p.drawLine(2, 16, 20, 16)
+    p.setPen(QPen(_foreground(), 1.5)); p.drawLine(2, 16, 20, 16)
     p.setPen(Qt.NoPen); p.setBrush(QColor("#f59e0b"))
     p.drawPolygon(QPolygonF([QPointF(3, 5), QPointF(14, 5), QPointF(18, 9), QPointF(14, 13), QPointF(3, 13)]))
     p.setPen(QColor("#222")); p.setFont(_font(6)); p.drawText(QRect(3, 5, 12, 8), Qt.AlignCenter, "ORF")
@@ -124,21 +139,22 @@ def _orf():
 
 def _primer():
     pm, p = _pix()
-    p.setPen(QPen(QColor("#888"), 1.2)); p.drawLine(2, 11, 20, 11)
-    p.setPen(QPen(QColor("#10b981"), 2.2)); p.drawLine(2, 6, 11, 6); p.drawLine(8, 3.5, 11, 6); p.drawLine(8, 8.5, 11, 6)
-    p.setPen(QPen(QColor("#ef4444"), 2.2)); p.drawLine(20, 16, 11, 16); p.drawLine(14, 13.5, 11, 16); p.drawLine(14, 18.5, 11, 16)
+    p.setPen(QPen(_foreground(), 1.2)); p.drawLine(2, 11, 20, 11)
+    p.setPen(QPen(_accent("#047857", "#63e69c"), 2.2)); p.drawLine(2, 6, 11, 6); p.drawLine(8, 3.5, 11, 6); p.drawLine(8, 8.5, 11, 6)
+    p.setPen(QPen(_accent("#c02020", "#ff8585"), 2.2)); p.drawLine(20, 16, 11, 16); p.drawLine(14, 13.5, 11, 16); p.drawLine(14, 18.5, 11, 16)
     p.end(); return pm
 
 
 def _align():
     """MAFFT: bold 'M' above three aligned color bars (MAFFT has no official logo)."""
     pm, p = _pix()
-    p.setPen(QColor("#1f3b73")); p.setFont(_font(11, bold=True, family="DejaVu Sans"))
+    p.setPen(_accent("#1f3b73", "#aecbff")); p.setFont(_font(11, bold=True, family="DejaVu Sans"))
     p.drawText(QRect(0, -1, SZ, 14), Qt.AlignCenter, "M")
-    cols = ["#008000", "#0000ff", "#ff0000", "#000000"]
+    cols = [_accent("#008000", "#63e69c"), _accent("#0000ff", "#aecbff"),
+            _accent("#c02020", "#ff8585"), _foreground()]
     for i in range(3):
         for k in range(5):
-            p.fillRect(QRectF(2.5 + k * 3.6, 13 + i * 3, 3.0, 2.3), QColor(cols[(k + i) % 4]))
+            p.fillRect(QRectF(2.5 + k * 3.6, 13 + i * 3, 3.0, 2.3), cols[(k + i) % 4])
     p.end(); return pm
 
 
@@ -152,7 +168,7 @@ def _features():
 
 def _spacing(kind: str):
     pm, p = _pix()
-    p.setPen(QPen(QColor("#333"), 1.5))
+    p.setPen(QPen(_foreground(), 1.5))
     if kind in ("row+", "row-"):
         for y in (5, 11, 17):
             p.drawLine(4, y, 18, y)
@@ -168,17 +184,18 @@ def _spacing(kind: str):
 
 def _slide():
     pm, p = _pix()
-    p.setPen(QPen(QColor("#555"), 1, Qt.DashLine)); p.setBrush(QColor(60, 120, 215, 60)); p.drawRect(4, 7, 14, 8)
-    p.setPen(QPen(QColor("#222"), 2)); p.drawLine(2, 11, 20, 11)
+    foreground = _foreground()
+    p.setPen(QPen(foreground, 1, Qt.DashLine)); p.setBrush(QColor(60, 120, 215, 60)); p.drawRect(4, 7, 14, 8)
+    p.setPen(QPen(foreground, 2)); p.drawLine(2, 11, 20, 11)
     p.drawLine(2, 11, 5, 8); p.drawLine(2, 11, 5, 14); p.drawLine(20, 11, 17, 8); p.drawLine(20, 11, 17, 14)
     p.end(); return pm
 
 
 def _edit_mode():
     pm, p = _pix()
-    p.setPen(QPen(QColor("#222"), 2))
+    p.setPen(QPen(_foreground(), 2))
     p.drawLine(11, 4, 11, 18); p.drawLine(8, 4, 14, 4); p.drawLine(8, 18, 14, 18)
-    p.setPen(QColor("#c02020")); p.setFont(_font(7)); p.drawText(QRect(12, 6, 10, 10), Qt.AlignCenter, "A")
+    p.setPen(_accent("#c02020", "#ff8585")); p.setFont(_font(7)); p.drawText(QRect(12, 6, 10, 10), Qt.AlignCenter, "A")
     p.end(); return pm
 
 
@@ -195,9 +212,10 @@ def _grab():
 
 def _downstream():
     pm, p = _pix()
-    p.setPen(QPen(QColor("#008000"), 2)); p.drawLine(4, 6, 4, 16)
-    p.setPen(QPen(QColor("#222"), 2)); p.drawLine(6, 11, 19, 11); p.drawLine(19, 11, 15, 7); p.drawLine(19, 11, 15, 15)
-    p.setPen(QPen(QColor("#222"), 1.2)); p.drawLine(8, 16, 18, 16); p.drawLine(8, 6, 18, 6)
+    foreground = _foreground()
+    p.setPen(QPen(_accent("#008000", "#63e69c"), 2)); p.drawLine(4, 6, 4, 16)
+    p.setPen(QPen(foreground, 2)); p.drawLine(6, 11, 19, 11); p.drawLine(19, 11, 15, 7); p.drawLine(19, 11, 15, 15)
+    p.setPen(QPen(foreground, 1.2)); p.drawLine(8, 16, 18, 16); p.drawLine(8, 6, 18, 6)
     p.end(); return pm
 
 
@@ -248,6 +266,7 @@ def app_icon() -> QIcon:
 
 
 def icon(name: str) -> QIcon:
-    if name not in _cache:
-        _cache[name] = QIcon(_BUILDERS[name]())
-    return _cache[name]
+    key = (name, _foreground().rgba(), _dark_toolbar())
+    if key not in _cache:
+        _cache[key] = QIcon(_BUILDERS[name]())
+    return _cache[key]
