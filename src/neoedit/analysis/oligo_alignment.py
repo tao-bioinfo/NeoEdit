@@ -14,6 +14,7 @@ from .primer_design import IUPAC_SETS
 _MASKS = {code: sum(1 << "ACGT".index(base) for base in bases)
           for code, bases in IUPAC_SETS.items()}
 _MASKS["U"] = _MASKS["T"]
+_MASKS["N"] = 0  # Unknown bases always mismatch, including N versus N.
 _TABLE = bytes(_MASKS.get(chr(i), 0) for i in range(256))
 
 

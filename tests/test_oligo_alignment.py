@@ -10,6 +10,19 @@ def test_overlaps_and_ambiguity():
     assert not list(oligo_hits("RY", "CA", 1))
 
 
+@pytest.mark.parametrize("template, query", [
+    ("AnnT", "ACGT"), ("ACGT", "ANNT"), ("ANNT", "ANNT"),
+])
+def test_n_always_mismatches(template, query):
+    assert not list(oligo_hits(template, query, 1, max_mismatches=1))
+    hit, = oligo_hits(template, query, 1, max_mismatches=2)
+    assert hit.marks == "|..|"
+
+
+def test_continuous_ns():
+    assert not list(oligo_hits("N" * 1000, "ACGT", 1, max_mismatches=2))
+
+
 def test_reverse_and_mismatches():
     assert not list(oligo_hits("ATGC", "GCTT", -1))
     hit, = oligo_hits("ATGC", "GCTT", -1, max_mismatches=1)
