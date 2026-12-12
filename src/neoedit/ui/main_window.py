@@ -28,6 +28,7 @@ from .icons import icon, app_icon as icon_app
 from .dialogs.translate_dialog import TranslateDialog
 from .dialogs.orf_dialog import ORFFinderDialog
 from .dialogs.primer_dialog import PrimerDialog
+from .dialogs.oligo_dialog import OligoDialog
 from .dialogs.design_dialog import DesignDialog
 from .dialogs.restriction_dialog import RestrictionDialog
 from .dialogs.misc_dialogs import (FindDialog, StatsDialog, IdentityDialog, PlotDialog, AlignDialog,
@@ -243,6 +244,7 @@ class MainWindow(QMainWindow):
         self.a_dna = A("RNA → DNA", lambda: self.model.rna_to_dna(self.view.target_rows()))
         self.a_translate = A("&Translate…", self.translate, "Ctrl+Shift+T")
         self.a_sixframe = A("Six-frame translation report", self.six_frame)
+        self.a_oligos = A("PCR primers/Oligos…", self.show_oligos)
         self.a_rename = A("Re&name sequence…", self.rename)
         self.a_newseq = A("&New sequence…", self.new_sequence, "Ctrl+Shift+N")
         self.a_delseq = A("&Delete sequence(s)", self.delete_seqs)
@@ -392,7 +394,8 @@ class MainWindow(QMainWindow):
         self.group_menu.aboutToShow.connect(self._fill_group_menu)
         for a in (self.a_newseq, self.a_rename, self.a_delseq, self.a_dupseq, self.a_up, self.a_down, None,
                   self.a_revcomp, self.a_rev, self.a_comp, self.a_upper, self.a_lower, self.a_rmgaps, self.a_rna, self.a_dna, None,
-                  self.a_translate, self.a_sixframe, None, self.a_pin, self.a_settype, self.a_circular, self.a_origin, self.a_blast):
+                  self.a_translate, self.a_sixframe, self.a_oligos, None,
+                  self.a_pin, self.a_settype, self.a_circular, self.a_origin, self.a_blast):
             s.addAction(a) if a else s.addSeparator()
         s.addSeparator(); s.addMenu(self.group_menu)
 
@@ -1441,6 +1444,16 @@ class MainWindow(QMainWindow):
         d.featuresReady.connect(self._add_features)
         d.orfsFound.connect(self._orfs_to_track)
         d.show(); self._children.append(d)
+
+    def show_oligos(self):
+        if not self.model.nrows or not self.model.is_nucleotide():
+            QMessageBox.information(self, "PCR primers/Oligos", "Open a nucleotide sequence first.")
+            return
+        d = OligoDialog(self.model, self.view.target_rows()[0], self)
+        d.setAttribute(Qt.WA_DeleteOnClose)
+        d.siteSelected.connect(lambda r, a, b: self.view.select_region(r, r, a, b - 1))
+        # Keep the template stable while result links refer to alignment columns.
+        d.open()
 
     def primer_design(self):
         if not self.model.nrows:

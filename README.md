@@ -57,6 +57,10 @@ actually use, on a codebase that can keep evolving:
   mito), alternative start codons, both strands, 5′/3′ partial ORFs (incomplete
   stop codons), nested ORFs; results as features; export GFF3 / GenBank feature
   table / protein & nucleotide FASTA.
+* **Sequence ▸ PCR primers/Oligos** – select a template and enter a primer pair
+  or a single oligo. Inspect strand-aware alignments, matching positions and
+  mismatches, including IUPAC ambiguity and circular templates. Click a result
+  coordinate to highlight the corresponding region in the alignment grid.
 * **Primer design** – Primer3 (bundled via `primer3-py`): target region from the
   selection, size/Tm/GC constraints, salt/Mg/dNTP, hairpin/dimer metrics, primers
   drawn as features, mismatch check of each primer against every sequence in the

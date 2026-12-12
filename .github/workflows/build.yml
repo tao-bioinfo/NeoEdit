@@ -64,8 +64,8 @@ jobs:
     needs: [version]
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           architecture: arm64
@@ -119,7 +119,7 @@ jobs:
           exit ${status:-0}
       - name: Disk image
         run: packaging/make_dmg.sh dist/NeoEdit.app "dist/NeoEdit-macOS-AppleSilicon.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: NeoEdit-macOS-AppleSilicon
           path: dist/NeoEdit-macOS-AppleSilicon.dmg
@@ -132,12 +132,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: NeoEdit-macOS-AppleSilicon
           path: installers
       - run: ls -lh installers
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           name: NeoEdit ${{ needs.version.outputs.version }}
           body: Open the DMG on an Apple Silicon Mac and drag NeoEdit to Applications.

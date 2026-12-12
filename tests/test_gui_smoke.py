@@ -91,6 +91,50 @@ def test_main_window_flow(app, tmp_path):
     w.close()
 
 
+def test_oligo_viewer(app):
+    from PySide6.QtCore import QUrl
+    from neoedit.model import AlignmentModel, SequenceRow
+    from neoedit.ui.dialogs.oligo_dialog import OligoDialog
+    from neoedit.ui.main_window import MainWindow
+
+    w = MainWindow()
+    rows = [SequenceRow("a", "TTTT"), SequenceRow("b", "--AC-G.TA~AGC")]
+    w._set_model(AlignmentModel(rows))
+    w.model.circular = True
+    w.show()
+    w.view.select_region(1, 1, 2, 3)
+    menu = next(a.menu() for a in w.menuBar().actions() if a.text().replace("&", "") == "Sequence")
+    assert w.a_oligos in menu.actions()
+    w.a_oligos.trigger()
+    d = w.findChild(OligoDialog)
+    assert d.template.count() == 2 and d.template.currentData() == 1
+    d.forward.setText("ACG")
+    d.reverse.setText("GCTT")
+    d.align_btn.click()
+    assert w.view.selection() == (1, 1, 2, 5)
+    assert "AAGC" in d.results.toPlainText()
+    d.results.anchorClicked.emit(QUrl("#1"))
+    assert w.view.selection() == (1, 1, 8, 12)
+
+    d.reverse.clear()
+    d.forward.setText("GCTT")
+    d.align_btn.click()
+    assert "Rev. comp." in d.results.toPlainText()
+    assert w.view.selection() == (1, 1, 8, 12)
+    d.template.setCurrentIndex(0)
+    assert not d.results.toPlainText()
+    d.align_btn.click()
+    assert "No matches" in d.results.toPlainText()
+    d.forward.setText("TTT")
+    d.align_btn.click()
+    assert "across origin" in d.results.toPlainText()
+    d.results.anchorClicked.emit(QUrl("#3"))
+    assert w.view.selection() == (0, 0, 0, 0)
+    assert not w.model.dirty and not w.model.features
+    d.close()
+    w.close()
+
+
 def test_right_click_actions(app):
     from neoedit.ui.main_window import MainWindow
     from PySide6.QtCore import QPoint
