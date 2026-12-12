@@ -599,8 +599,8 @@ class MainWindow(QMainWindow):
     def _set_model(self, model: AlignmentModel):
         self.model.remove_listener(self._on_model)
         self.model = model
-        self.model.add_listener(self._on_model)
         self.view.set_model(model)
+        self.model.add_listener(self._on_model)
         self.features_panel.set_model(model)
         self._rebuild_scheme_menu(); self._fill_scheme_combo()
         self.topo_bar.hide()
